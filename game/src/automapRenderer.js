@@ -1,0 +1,221 @@
+import { PALETTE, TILE_TYPES } from './config.js';
+import { coordKey } from './mazeGenerator.js';
+
+/**
+ * Renders the Cartographer's Nautical Automap in the right sidebar,
+ * filling corridors as the player explores and displaying landmarks,
+ * trail history, sonar sweeps, and optimal victory routes.
+ */
+export class AutomapRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+  }
+
+  render(sim, timeSec) {
+    const ctx = this.ctx;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const { cols, rows } = sim.maze;
+
+    // Parchment sheet base
+    ctx.fillStyle = PALETTE.parchment;
+    ctx.fillRect(0, 0, W, H);
+
+    // Nautical chart hairline grid
+    ctx.strokeStyle = PALETTE.parchmentGrid;
+    ctx.lineWidth = 1;
+    for (let x = 20; x < W; x += 28) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 20; y < H; y += 28) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    const pad = 12;
+    const cell = Math.floor(Math.min((W - pad * 2) / cols, (H - pad * 2) / rows));
+    const mapW = cell * cols;
+    const mapH = cell * rows;
+    const ox = Math.floor((W - mapW) / 2);
+    const oy = Math.floor((H - mapH) / 2);
+
+    // Fog layer over uncharted regions
+    ctx.fillStyle = PALETTE.fogChart;
+    ctx.fillRect(ox, oy, mapW, mapH);
+
+    // Charted tiles
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const key = coordKey(x, y);
+        const px = ox + x * cell;
+        const py = oy + y * cell;
+
+        if (!sim.explored.has(key)) {
+          // Subtle diagonal chart crosshatch in fog
+          if ((x + y) % 2 === 0) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+            ctx.fillRect(px, py, cell, cell);
+          }
+          continue;
+        }
+
+        const tile = sim.grid[y][x];
+        if (tile === TILE_TYPES.WALL) {
+          ctx.fillStyle = '#47433b';
+          ctx.fillRect(px, py, cell, cell);
+        } else if (tile === TILE_TYPES.BRITTLE_GLASS) {
+          ctx.fillStyle = PALETTE.brittleGlass;
+          ctx.fillRect(px + 1, py + 1, cell - 2, cell - 2);
+        } else if (tile === TILE_TYPES.SLUICE_CORAL) {
+          ctx.fillStyle = sim.coralOpen ? '#f7d8ce' : PALETTE.coral;
+          ctx.fillRect(px, py, cell, cell);
+        } else if (tile === TILE_TYPES.SLUICE_COBALT) {
+          ctx.fillStyle = !sim.coralOpen ? '#d6e7ff' : PALETTE.cobalt;
+          ctx.fillRect(px, py, cell, cell);
+        } else if (tile === TILE_TYPES.FLOOD_BASIN) {
+          ctx.fillStyle = sim.isFloodedHighTide() ? '#5fb8c7' : '#d5e4e2';
+          ctx.fillRect(px, py, cell, cell);
+        } else {
+          ctx.fillStyle = PALETTE.parchment;
+          ctx.fillRect(px, py, cell, cell);
+        }
+
+        // Flagged dead-end x-mark
+        if (sim.flaggedDeadEnds.has(key)) {
+          ctx.strokeStyle = PALETTE.coral;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(px + cell * 0.28, py + cell * 0.28);
+          ctx.lineTo(px + cell * 0.72, py + cell * 0.72);
+          ctx.moveTo(px + cell * 0.72, py + cell * 0.28);
+          ctx.lineTo(px + cell * 0.28, py + cell * 0.72);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Victory optimal route highlight
+    if (sim.finished && sim.maze.optimalPath.length > 1) {
+      ctx.strokeStyle = 'rgba(244, 185, 66, 0.88)';
+      ctx.lineWidth = Math.max(2.5, cell * 0.34);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      sim.maze.optimalPath.forEach((pt, idx) => {
+        const cx = ox + (pt.x + 0.5) * cell;
+        const cy = oy + (pt.y + 0.5) * cell;
+        if (idx === 0) ctx.moveTo(cx, cy);
+        else ctx.lineTo(cx, cy);
+      });
+      ctx.stroke();
+    }
+
+    // Ink trail segments
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1.5, cell * 0.2);
+    for (const seg of sim.trailSegments) {
+      ctx.strokeStyle = seg.backtrack ? PALETTE.trailBacktrack : PALETTE.trailForward;
+      ctx.beginPath();
+      ctx.moveTo(ox + (seg.from.x + 0.5) * cell, oy + (seg.from.y + 0.5) * cell);
+      ctx.lineTo(ox + (seg.to.x + 0.5) * cell, oy + (seg.to.y + 0.5) * cell);
+      ctx.stroke();
+    }
+
+    // Active Prism Ping sonar ring on chart
+    if (sim.activePing) {
+      const progress = 1 - sim.activePing.timer / sim.activePing.maxTimer;
+      if (progress < 0.6) {
+        const r = (progress / 0.6) * sim.activePing.radius * cell;
+        ctx.strokeStyle = `rgba(29, 200, 219, ${1 - progress / 0.6})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(
+          ox + (sim.activePing.x + 0.5) * cell,
+          oy + (sim.activePing.y + 0.5) * cell,
+          r,
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+      }
+    }
+
+    // Sun-Seal Key markers (if charted or revealed)
+    for (const k of sim.maze.keys) {
+      if (k.collected) continue;
+      const keyCoord = coordKey(k.x, k.y);
+      if (!sim.explored.has(keyCoord) && !sim.activePing) continue;
+      const kx = ox + (k.x + 0.5) * cell;
+      const ky = oy + (k.y + 0.5) * cell;
+      ctx.fillStyle = '#ff9f1c';
+      ctx.strokeStyle = '#1c2e3f';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(kx, ky, Math.max(3, cell * 0.34), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Lighthouse Exit Spire beacon (always faintly perceptible as nautical bearing)
+    const ex = ox + (sim.maze.exit.x + 0.5) * cell;
+    const ey = oy + (sim.maze.exit.y + 0.5) * cell;
+    const pulse = 0.65 + 0.35 * Math.sin(timeSec * 4.2);
+    ctx.fillStyle = `rgba(244, 185, 66, ${0.35 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(ex, ey, Math.max(5, cell * 0.65), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = sim.isExitUnlocked() ? PALETTE.gold : '#e09f3e';
+    ctx.strokeStyle = '#1c2e3f';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(ex, ey, Math.max(3.5, cell * 0.38), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Explorer position pin
+    const px = ox + (sim.visualPos.x + 0.5) * cell;
+    const py = oy + (sim.visualPos.y + 0.5) * cell;
+    ctx.fillStyle = '#1c2e3f';
+    ctx.strokeStyle = '#53f3ff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(3.5, cell * 0.38), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Crisp inner compass border around map
+    ctx.strokeStyle = '#7e663d';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(ox - 0.5, oy - 0.5, mapW + 1, mapH + 1);
+
+    // Corner compass rose emblem in top-left parchment margin
+    const rx = Math.max(18, Math.floor(ox * 0.5));
+    const ry = Math.max(20, oy + 14);
+    if (ox >= 28) {
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.strokeStyle = '#7e663d';
+      ctx.fillStyle = '#c9973b';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -11);
+      ctx.lineTo(3, 0);
+      ctx.lineTo(0, 11);
+      ctx.lineTo(-3, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="google" content="notranslate" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tideglass Labyrinth — Sunlit Coastal Maze</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23c9973b' stroke='%231c2e3f' stroke-width='3'/%3E%3Cpolygon points='16,4 20,16 16,28 12,16' fill='%231c2e3f'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles/labyrinth.css" />
+</head>
+<body class="notranslate">
+  <div id="appShell" class="app-shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <span class="compass-emblem" aria-hidden="true">✦</span>
+        <div>
+          <h1 class="game-title">Tideglass Labyrinth</h1>
+          <p id="wingSubtitle" class="wing-subtitle">Wing 1 · Courtyard of Echoes</p>
+        </div>
+      </div>
+
+      <div class="topbar-metrics">
+        <div class="metric-pill">
+          <span class="metric-label">TIME</span>
+          <span id="hudTimer" class="metric-value">00:00.0</span>
+          <span id="hudPar" class="metric-sub">PAR 00:32</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">STEPS · BACK</span>
+          <span id="hudSteps" class="metric-value">0 · 0↩</span>
+          <span id="hudShortcuts" class="metric-sub">SHORTCUTS 0/2</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">SUN SEALS</span>
+          <span id="hudKeys" class="metric-value">0 / 1</span>
+          <span id="hudExitState" class="metric-sub">SPIRE SEALED</span>
+        </div>
+        <div class="metric-pill tide-pill">
+          <span class="metric-label">TIDE LEVEL</span>
+          <div class="tide-bar-row">
+            <div class="tide-track">
+              <div id="hudTideFill" class="tide-fill"></div>
+            </div>
+            <span id="hudTidePct" class="metric-value">12%</span>
+          </div>
+          <span id="hudTideStatus" class="metric-sub">LOW EBB</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <select id="wingSelect" class="ctrl-select" aria-label="Select Wing">
+          <option value="0">Wing 1 · Courtyard of Echoes</option>
+          <option value="1">Wing 2 · The Sluice Cistern</option>
+          <option value="2">Wing 3 · Prism Cloister</option>
+          <option value="3">Wing 4 · Grand Lighthouse Vault</option>
+        </select>
+        <button id="btnReset" class="ctrl-btn" title="Restart Wing (R)">Reset</button>
+        <button id="btnNewSeed" class="ctrl-btn" title="New Tide Chart (N)">New Tide</button>
+        <button id="btnMute" class="ctrl-btn" title="Toggle Sound (M)">Sound On</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="playfield-frame">
+        <canvas id="mazeCanvas" width="840" height="624"></canvas>
+
+        <div id="undertowBanner" class="undertow-banner hidden">
+          <span class="undertow-dot"></span>
+          <span id="undertowText">Undertow echo — dead end ahead</span>
+        </div>
+
+        <div id="toastBanner" class="toast-banner hidden"></div>
+
+        <div id="startOverlay" class="start-banner">
+          <div class="start-card">
+            <div class="start-badge">COASTAL CARTOGRAPHY MAZE</div>
+            <h2>Chart the Sunlit Labyrinth Before the Tide Crests</h2>
+            <p>
+              Gather the <strong>Sun-Seal Keys</strong> to unseal the golden <strong>Lighthouse Spire</strong>.
+              Shatter brittle sea-glass shortcuts, flip brass sluice gates, and sweep Prism Pings—every wrong turn surges the rising tide.
+            </p>
+            <div class="start-keys">
+              <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> / <kbd>Click</kbd> Move</span>
+              <span><kbd>1</kbd> Chisel Glass</span>
+              <span><kbd>2</kbd> Flip Sluices</span>
+              <span><kbd>3</kbd> / <kbd>Right-Click</kbd> Prism Ping</span>
+            </div>
+            <button id="btnBegin" class="primary-btn">Begin Descent</button>
+          </div>
+        </div>
+
+        <div id="endOverlay" class="end-overlay hidden">
+          <div class="end-card">
+            <div id="endRankSeal" class="rank-seal">S</div>
+            <div class="end-kicker" id="endKicker">WING CLEARED · LIGHTHOUSE UNSEALED</div>
+            <h2 id="endTitle">Courtyard of Echoes Charted</h2>
+            <div class="end-stats-grid">
+              <div class="stat-box">
+                <span class="stat-k">RUN TIME</span>
+                <strong id="endTime">00:24.8</strong>
+                <small id="endPar">PAR 00:32.0</small>
+              </div>
+              <div class="stat-box">
+                <span class="stat-k">STEPS · BACKTRACKS</span>
+                <strong id="endSteps">42 · 1↩</strong>
+                <small id="endPeakTide">PEAK TIDE 38%</small>
+              </div>
+              <div class="stat-box">
+                <span class="stat-k">MAP CHARTED</span>
+                <strong id="endCharted">78%</strong>
+                <small id="endShortcuts">SHORTCUTS 2/2</small>
+              </div>
+              <div class="stat-box">
+                <span class="stat-k">SCORE</span>
+                <strong id="endScore">1,480</strong>
+                <small id="endOptEff">ROUTE 92%</small>
+              </div>
+            </div>
+            <div class="end-actions">
+              <button id="btnNextWing" class="primary-btn">Next Wing</button>
+              <button id="btnReplayWing" class="secondary-btn">Replay Wing</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="cartographer-sidebar">
+        <div class="panel-card automap-panel">
+          <div class="panel-header">
+            <span class="panel-title">CARTOGRAPHER'S CHART</span>
+            <span id="hudChartPct" class="chart-badge">0% CHARTED</span>
+          </div>
+          <div class="automap-bezel">
+            <canvas id="automapCanvas" width="380" height="228"></canvas>
+          </div>
+          <div class="legend-grid">
+            <span><i class="swatch swatch-you"></i> Explorer</span>
+            <span><i class="swatch swatch-exit"></i> Lighthouse</span>
+            <span><i class="swatch swatch-key"></i> Sun Seal</span>
+            <span><i class="swatch swatch-glass"></i> Brittle Glass</span>
+            <span><i class="swatch swatch-coral"></i> Coral / Cobalt</span>
+            <span><i class="swatch swatch-backtrack"></i> Backtrack</span>
+          </div>
+        </div>
+
+        <div class="panel-card tools-panel">
+          <div class="panel-header">
+            <span class="panel-title">NAVIGATOR'S TOOLS</span>
+            <span id="hudSluicePhase" class="sluice-badge coral">CORAL OPEN</span>
+          </div>
+          <div class="tool-belt">
+            <button id="toolChisel" class="tool-card" data-tool="chisel">
+              <div class="tool-top">
+                <span class="tool-key">1</span>
+                <span class="tool-name">Glassbreaker Chisel</span>
+                <span id="chiselCount" class="tool-count">2</span>
+              </div>
+              <p class="tool-desc">Shatter adjacent cyan sea-glass walls into shortcuts.</p>
+            </button>
+
+            <button id="toolSluice" class="tool-card" data-tool="sluice">
+              <div class="tool-top">
+                <span class="tool-key">2</span>
+                <span class="tool-name">Sluice Valve</span>
+                <span id="sluiceCount" class="tool-count">∞</span>
+              </div>
+              <p class="tool-desc">Flip Coral &amp; Cobalt brass gates (+2% tide pressure).</p>
+            </button>
+
+            <button id="toolPing" class="tool-card" data-tool="ping">
+              <div class="tool-top">
+                <span class="tool-key">3</span>
+                <span class="tool-name">Prism Ping</span>
+                <span id="pingCount" class="tool-count">3</span>
+              </div>
+              <p class="tool-desc">Reveal nearby chart, spot dead ends &amp; guide to goal.</p>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-card status-panel">
+          <div class="panel-header">
+            <span class="panel-title">WING DOSSIER</span>
+            <span id="hudSeedTag" class="seed-tag">TIDE #1</span>
+          </div>
+          <p id="wingObjectiveText" class="objective-text">
+            Collect 1 Sun-Seal Key, then reach the golden Lighthouse Spire.
+          </p>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
