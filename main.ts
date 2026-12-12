@@ -1,10 +1,10 @@
 import {
   chmodSync,
-  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -48,7 +48,7 @@ function copySortedTree(sourceDir: string, targetDir: string): void {
     if (stats.isDirectory()) {
       copySortedTree(srcPath, dstPath);
     } else if (stats.isFile()) {
-      copyFileSync(srcPath, dstPath);
+      writeFileSync(dstPath, readFileSync(srcPath), { mode: 0o644 });
       chmodSync(dstPath, 0o644);
     }
   }
@@ -58,8 +58,9 @@ function copySortedTree(sourceDir: string, targetDir: string): void {
  * Stages game/, screenshots/, and deterministic dossier.json into OUTPUT_DIR.
  */
 function stageEntry(): void {
-  mkdirSync(OUTPUT_DIR, { recursive: true, mode: 0o755 });
-  chmodSync(OUTPUT_DIR, 0o755);
+  if (!existsSync(OUTPUT_DIR)) {
+    mkdirSync(OUTPUT_DIR, { recursive: true, mode: 0o755 });
+  }
 
   const outGame = join(OUTPUT_DIR, 'game');
   const outShots = join(OUTPUT_DIR, 'screenshots');
