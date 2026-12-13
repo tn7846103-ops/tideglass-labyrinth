@@ -6,6 +6,7 @@ import {
   coordKey,
   generateWingMaze,
 } from './mazeGenerator.js';
+import { spawnWingWardens, updateWardens } from './wardens.js';
 
 export class MazeSimulation {
   constructor(soundEngine) {
@@ -30,6 +31,9 @@ export class MazeSimulation {
     this.toastText = '';
     this.toastTimer = 0;
     this.echoCooldown = 0;
+    this.wardenCooldown = 0;
+    this.wardenAlerts = 0;
+    this.wardens = [];
     this.autoPath = [];
     this.moveCooldown = 0;
     this.queuedDir = null;
@@ -84,6 +88,9 @@ export class MazeSimulation {
     this.toastText = '';
     this.toastTimer = 0;
     this.echoCooldown = 0;
+    this.wardenCooldown = 0;
+    this.wardenAlerts = 0;
+    this.wardens = spawnWingWardens(this.maze, this.wingConfig);
 
     this.revealAroundPlayer();
   }
@@ -363,12 +370,18 @@ export class MazeSimulation {
           timeDiff * SCORING.parBonusPerSec +
           this.shortcutsBreached * SCORING.shortcutBonus +
           chartedPct * SCORING.chartedBonus -
-          this.backtracks * SCORING.backtrackPenalty,
+          this.backtracks * SCORING.backtrackPenalty -
+          this.wardenAlerts * SCORING.wardenAlertPenalty,
       ),
     );
 
     let rank = 'C';
-    if (this.elapsed <= this.wingConfig.parSeconds && this.backtracks <= 3 && this.peakTide < 65) {
+    if (
+      this.elapsed <= this.wingConfig.parSeconds &&
+      this.backtracks <= 3 &&
+      this.wardenAlerts === 0 &&
+      this.peakTide < 65
+    ) {
       rank = 'S';
     } else if (this.elapsed <= this.wingConfig.parSeconds * 1.3 && this.backtracks <= 7) {
       rank = 'A';
@@ -385,6 +398,8 @@ export class MazeSimulation {
       chartedPct,
       efficiency,
       peakTide: Math.round(this.peakTide),
+      wardenAlerts: this.wardenAlerts,
+      wardenCount: this.wardens.length,
     };
   }
 
@@ -442,6 +457,11 @@ export class MazeSimulation {
     if (this.echoCooldown > 0) {
       this.echoCooldown = Math.max(0, this.echoCooldown - dt);
     }
+    if (this.wardenCooldown > 0) {
+      this.wardenCooldown = Math.max(0, this.wardenCooldown - dt);
+    }
+
+    updateWardens(this, dt);
 
     if (this.activePing) {
       this.activePing.timer = Math.max(0, this.activePing.timer - dt);

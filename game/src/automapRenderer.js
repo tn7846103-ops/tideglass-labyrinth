@@ -1,15 +1,17 @@
 import { PALETTE, TILE_TYPES } from './config.js';
 import { coordKey } from './mazeGenerator.js';
+import { createProceduralTextures } from './textures.js';
 
 /**
- * Renders the Cartographer's Nautical Automap in the right sidebar,
- * filling corridors as the player explores and displaying landmarks,
- * trail history, sonar sweeps, and optimal victory routes.
+ * Renders the Cartographer's Nautical Automap with textured parchment,
+ * rhumb lines, ornate 8-point brass Compass Rose, Warden radar blips,
+ * live exploration ink trails, and golden victory route ribbon.
  */
 export class AutomapRenderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    this.textures = createProceduralTextures(this.ctx);
   }
 
   render(sim, timeSec) {
@@ -18,20 +20,19 @@ export class AutomapRenderer {
     const H = this.canvas.height;
     const { cols, rows } = sim.maze;
 
-    // Parchment sheet base
-    ctx.fillStyle = PALETTE.parchment;
+    ctx.fillStyle = this.textures.parchmentPattern ?? PALETTE.parchment;
     ctx.fillRect(0, 0, W, H);
 
-    // Nautical chart hairline grid
+    // Subtle lat/long nautical graticule
     ctx.strokeStyle = PALETTE.parchmentGrid;
     ctx.lineWidth = 1;
-    for (let x = 20; x < W; x += 28) {
+    for (let x = 24; x < W; x += 32) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, H);
       ctx.stroke();
     }
-    for (let y = 20; y < H; y += 28) {
+    for (let y = 24; y < H; y += 32) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(W, y);
@@ -45,9 +46,19 @@ export class AutomapRenderer {
     const ox = Math.floor((W - mapW) / 2);
     const oy = Math.floor((H - mapH) / 2);
 
-    // Fog layer over uncharted regions
+    // Uncharted ocean indigo fog
     ctx.fillStyle = PALETTE.fogChart;
     ctx.fillRect(ox, oy, mapW, mapH);
+
+    // Diagonal compass rhumb lines in fog
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(ox + mapW, oy + mapH);
+    ctx.moveTo(ox + mapW, oy);
+    ctx.lineTo(ox, oy + mapH);
+    ctx.stroke();
 
     // Charted tiles
     for (let y = 0; y < rows; y++) {
@@ -57,9 +68,8 @@ export class AutomapRenderer {
         const py = oy + y * cell;
 
         if (!sim.explored.has(key)) {
-          // Subtle diagonal chart crosshatch in fog
           if ((x + y) % 2 === 0) {
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
             ctx.fillRect(px, py, cell, cell);
           }
           continue;
@@ -67,7 +77,7 @@ export class AutomapRenderer {
 
         const tile = sim.grid[y][x];
         if (tile === TILE_TYPES.WALL) {
-          ctx.fillStyle = '#47433b';
+          ctx.fillStyle = '#474239';
           ctx.fillRect(px, py, cell, cell);
         } else if (tile === TILE_TYPES.BRITTLE_GLASS) {
           ctx.fillStyle = PALETTE.brittleGlass;
@@ -86,7 +96,6 @@ export class AutomapRenderer {
           ctx.fillRect(px, py, cell, cell);
         }
 
-        // Flagged dead-end x-mark
         if (sim.flaggedDeadEnds.has(key)) {
           ctx.strokeStyle = PALETTE.coral;
           ctx.lineWidth = 1.5;
@@ -100,10 +109,10 @@ export class AutomapRenderer {
       }
     }
 
-    // Victory optimal route highlight
+    // Golden victory optimal route ribbon
     if (sim.finished && sim.maze.optimalPath.length > 1) {
-      ctx.strokeStyle = 'rgba(244, 185, 66, 0.88)';
-      ctx.lineWidth = Math.max(2.5, cell * 0.34);
+      ctx.strokeStyle = 'rgba(244, 185, 66, 0.9)';
+      ctx.lineWidth = Math.max(2.5, cell * 0.36);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
@@ -118,7 +127,7 @@ export class AutomapRenderer {
 
     // Ink trail segments
     ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(1.5, cell * 0.2);
+    ctx.lineWidth = Math.max(1.5, cell * 0.21);
     for (const seg of sim.trailSegments) {
       ctx.strokeStyle = seg.backtrack ? PALETTE.trailBacktrack : PALETTE.trailForward;
       ctx.beginPath();
@@ -127,7 +136,7 @@ export class AutomapRenderer {
       ctx.stroke();
     }
 
-    // Active Prism Ping sonar ring on chart
+    // Active Prism Ping sonar ring
     if (sim.activePing) {
       const progress = 1 - sim.activePing.timer / sim.activePing.maxTimer;
       if (progress < 0.6) {
@@ -146,7 +155,7 @@ export class AutomapRenderer {
       }
     }
 
-    // Sun-Seal Key markers (if charted or revealed)
+    // Sun-Seal Key markers
     for (const k of sim.maze.keys) {
       if (k.collected) continue;
       const keyCoord = coordKey(k.x, k.y);
@@ -162,13 +171,28 @@ export class AutomapRenderer {
       ctx.stroke();
     }
 
-    // Lighthouse Exit Spire beacon (always faintly perceptible as nautical bearing)
+    // Patrolling Clockwork Warden radar blips
+    if (sim.wardens) {
+      for (const w of sim.wardens) {
+        const wx = ox + (w.visualX + 0.5) * cell;
+        const wy = oy + (w.visualY + 0.5) * cell;
+        ctx.fillStyle = PALETTE.wardenEye;
+        ctx.strokeStyle = '#fff5e6';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(wx, wy, Math.max(3, cell * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Lighthouse Exit Spire beacon
     const ex = ox + (sim.maze.exit.x + 0.5) * cell;
     const ey = oy + (sim.maze.exit.y + 0.5) * cell;
     const pulse = 0.65 + 0.35 * Math.sin(timeSec * 4.2);
-    ctx.fillStyle = `rgba(244, 185, 66, ${0.35 * pulse})`;
+    ctx.fillStyle = `rgba(244, 185, 66, ${0.38 * pulse})`;
     ctx.beginPath();
-    ctx.arc(ex, ey, Math.max(5, cell * 0.65), 0, Math.PI * 2);
+    ctx.arc(ex, ey, Math.max(5, cell * 0.68), 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = sim.isExitUnlocked() ? PALETTE.gold : '#e09f3e';
@@ -183,39 +207,42 @@ export class AutomapRenderer {
     const px = ox + (sim.visualPos.x + 0.5) * cell;
     const py = oy + (sim.visualPos.y + 0.5) * cell;
     ctx.fillStyle = '#1c2e3f';
-    ctx.strokeStyle = '#53f3ff';
+    ctx.strokeStyle = '#62f5ff';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(px, py, Math.max(3.5, cell * 0.38), 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Crisp inner compass border around map
     ctx.strokeStyle = '#7e663d';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(ox - 0.5, oy - 0.5, mapW + 1, mapH + 1);
 
-    // Corner compass rose emblem in top-left parchment margin
-    const rx = Math.max(18, Math.floor(ox * 0.5));
-    const ry = Math.max(20, oy + 14);
-    if (ox >= 28) {
-      ctx.save();
-      ctx.translate(rx, ry);
-      ctx.strokeStyle = '#7e663d';
-      ctx.fillStyle = '#c9973b';
-      ctx.lineWidth = 1.2;
+    // Ornate 8-point brass Compass Rose in parchment margin when room exists
+    if (ox >= 34) {
+      this.drawCompassRose(ctx, Math.floor(ox * 0.5), oy + 22);
+    }
+  }
+
+  drawCompassRose(ctx, rx, ry) {
+    ctx.save();
+    ctx.translate(rx, ry);
+    ctx.strokeStyle = '#7e663d';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#b98932';
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
       ctx.beginPath();
-      ctx.arc(0, 0, 9, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, -11);
+      ctx.moveTo(0, -14);
       ctx.lineTo(3, 0);
-      ctx.lineTo(0, 11);
       ctx.lineTo(-3, 0);
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
-      ctx.restore();
     }
+    ctx.restore();
   }
 }

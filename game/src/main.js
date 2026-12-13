@@ -280,7 +280,10 @@ export class TideglassApp {
     this.dom.endCharted.textContent = `${summary.chartedPct}%`;
     this.dom.endShortcuts.textContent = `SHORTCUTS ${sim.shortcutsBreached}/${sim.maze.brittleWalls.length}`;
     this.dom.endScore.textContent = sim.failed ? '0' : summary.score.toLocaleString('en-US');
-    this.dom.endOptEff.textContent = `ROUTE ${summary.efficiency}%`;
+    this.dom.endOptEff.textContent =
+      summary.wardenCount > 0
+        ? `ROUTE ${summary.efficiency}% · ${summary.wardenAlerts} ALERTS`
+        : `ROUTE ${summary.efficiency}%`;
     this.dom.endOverlay.classList.remove('hidden');
   }
 

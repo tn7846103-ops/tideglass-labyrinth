@@ -79,6 +79,11 @@ export class SoundEngine {
     this.playTone(155, 112, 0.2, 'sine', 0.045, 0);
   }
 
+  playWardenAlert() {
+    this.playTone(460, 210, 0.22, 'sawtooth', 0.08, 0);
+    this.playTone(620, 280, 0.2, 'square', 0.05, 0.08);
+  }
+
   playVictoryFanfare() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
